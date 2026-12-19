@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AppFácil — Localizador de Aplicativos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    }
+  </script>
+  <style>
+    /* Oculta barras de rolagem mantendo funcionalidade */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    body { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 select-none">
+
+  <div class="max-w-md mx-auto min-h-screen flex flex-col relative pb-24">
+    <!-- Cabeçalho fixo com busca -->
+    <header class="sticky top-0 z-30 bg-slate-100/90 dark:bg-slate-950/90 backdrop-blur-md px-4 pt-4 pb-3 border-b border-slate-200/70 dark:border-slate-800/70">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
+            <span>📱</span> AppFácil
+          </h1>
+          <p id="appCount" class="text-xs text-slate-500 dark:text-slate-400">Carregando aplicativos...</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="viewToggle" title="Alternar Grade/Lista" class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm active:scale-95 transition">
+            <span id="viewIcon">☰</span>
+          </button>
+          <button id="themeToggle" title="Alternar Tema" class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm active:scale-95 transition">
+            <span id="themeIcon">🌙</span>
+          </button>
+          <button id="addAppBtn" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm active:scale-95 transition">
+            + Novo
+          </button>
+        </div>
+      </div>
+
+      <!-- Barra de busca -->
+      <div class="relative">
+        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Buscar app, jogo, categoria ou tag..."
+          class="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm"
+        />
+        <button id="clearSearch" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm">
+          ✕
+        </button>
+      </div>
+
+      <!-- Categorias -->
+      <div id="categoryChips" class="flex gap-2 overflow-x-auto no-scrollbar mt-3 pb-0.5"></div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="px-4 pt-3 flex-1 pr-9">
+      <!-- Recentes -->
+      <section id="recentSection" class="mb-5 hidden">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Recentes</h2>
+        </div>
+        <div id="recentList" class="flex gap-3 overflow-x-auto no-scrollbar pb-1"></div>
+      </section>
+
+      <!-- Favoritos -->
+      <section id="favSection" class="mb-5 hidden">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Favoritos ⭐</h2>
+        <div id="favList"></div>
+      </section>
+
+      <!-- Todos os Apps -->
+      <section>
+        <div class="flex items-center justify-between mb-2">
+          <h2 id="listTitle" class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Todos os aplicativos</h2>
+        </div>
+        <div id="appsContainer"></div>
+        <div id="emptyState" class="hidden text-center py-12 text-slate-400">
+          <p class="text-4xl mb-2">🧐</p>
+          <p class="text-sm font-medium">Nenhum aplicativo encontrado</p>
+          <p class="text-xs mt-1">Tente outra palavra-chave ou adicione um novo app.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Índice Alfabético Lateral (A-Z) -->
+    <aside id="alphaIndex" class="fixed right-1 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center py-1.5 px-0.5 rounded-full bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm text-[10px] font-bold text-slate-500 dark:text-slate-400 shadow-sm max-h-[70vh] overflow-y-auto no-scrollbar"></aside>
+
+    <!-- Indicador flutuante da letra -->
+    <div id="letterToast" class="hidden fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-16 h-16 rounded-2xl bg-indigo-600/90 text-white text-3xl font-bold flex items-center justify-center shadow-xl pointer-events-none"></div>
+
+    <!-- Modal Adicionar / Editar App -->
+    <div id="appModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800">
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="modalTitle" class="text-lg font-bold">Novo Aplicativo</h3>
+          <button id="closeModal" class="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl">✕</button>
+        </div>
+        <form id="appForm" class="space-y-3">
+          <input type="hidden" id="editId" />
+          <div class="grid grid-cols-4 gap-3">
+            <div class="col-span-1">
+              <label class="text-xs font-medium text-slate-500">Ícone</label>
+              <input id="appIcon" type="text" maxlength="2" placeholder="📱" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-center text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="col-span-3">
+              <label class="text-xs font-medium text-slate-500">Nome do App *</label>
+              <input id="appName" type="text" required placeholder="Ex: Free Fire" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-medium text-slate-500">Categoria *</label>
+              <select id="appCategory" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="Bancos">Bancos</option>
+                <option value="Social">Social</option>
+                <option value="Jogos">Jogos</option>
+                <option value="Comida">Comida</option>
+                <option value="Transporte">Transporte</option>
+                <option value="Compras">Compras</option>
+                <option value="Mídia">Mídia</option>
+                <option value="Utilidades">Utilidades</option>
+                <option value="Trabalho">Trabalho</option>
+                <option value="Outros">Outros</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-medium text-slate-500">Cor de fundo</label>
+              <input id="appColor" type="color" value="#6366f1" class="w-full h-9 mt-1 rounded-xl bg-slate-100 dark:bg-slate-800 cursor-pointer border-0 p-1" />
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-medium text-slate-500">Tags de busca (separadas por vírgula)</label>
+            <input id="appTags" type="text" placeholder="Ex: jogo, tiro, corrida, futebol" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="text-xs font-medium text-slate-500">Link / Esquema (opcional)</label>
+            <input id="appUrl" type="text" placeholder="Ex: https://... ou whatsapp://" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="flex items-center gap-2 pt-2">
+            <button type="button" id="deleteBtn" class="hidden px-4 py-2.5 rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-400 text-sm font-semibold active:scale-95 transition">
+              Excluir
+            </button>
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm active:scale-95 transition">
+              Salvar Aplicativo
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_APPS = [
+      { id: '1', name: 'WhatsApp', category: 'Social', icon: '💬', color: '#22c55e', tags: 'mensagem, conversa, audio, zap, ligacao', url: 'https://web.whatsapp.com', fav: true },
+      { id: '2', name: 'Nubank', category: 'Bancos', icon: '💜', color: '#820ad1', tags: 'banco, pix, cartao, pagar, dinheiro, fatura', url: '', fav: true },
+      { id: '3', name: 'Instagram', category: 'Social', icon: '📸', color: '#e1306c', tags: 'foto, reels, stories, rede social', url: 'https://instagram.com', fav: true },
+      { id: '4', name: 'iFood', category: 'Comida', icon: '🍔', color: '#ea1d2c', tags: 'comida, delivery, lanche, restaurante, mercado', url: '', fav: false },
+      { id: '5', name: 'Uber', category: 'Transporte', icon: '🚗', color: '#111827', tags: 'carro, viagem, corrida, transporte, 99', url: '', fav: false },
+      { id: '6', name: 'Mercado Livre', category: 'Compras', icon: '📦', color: '#eab308', tags: 'compras, loja, entrega, frete', url: '', fav: false },
+      { id: '7', name: 'YouTube', category: 'Mídia', icon: '▶️', color: '#ef4444', tags: 'video, musica, assistir, canal', url: 'https://youtube.com', fav: false },
+      { id: '8', name: 'Spotify', category: 'Mídia', icon: '🎧', color: '#16a34a', tags: 'musica, podcast, som, playlist', url: '', fav: false },
+      { id: '9', name: 'Gmail', category: 'Trabalho', icon: '✉️', color: '#dc2626', tags: 'email, correio, google, mensagem', url: 'https://mail.google.com', fav: false },
+      { id: '10', name: 'Google Maps', category: 'Transporte', icon: '🗺️', color: '#2563eb', tags: 'mapa, gps, rota, endereco, transito', url: 'https://maps.google.com', fav: false },
+      { id: '11', name: 'Banco do Brasil', category: 'Bancos', icon: '🏦', color: '#facc15', tags: 'banco, bb, pix, conta, pagar', url: '', fav: false },
+      { id: '12', name: 'Caixa Tem', category: 'Bancos', icon: '💰', color: '#0284c7', tags: 'banco, caixa, pix, auxilio, pagar', url: '', fav: false },
+      { id: '13', name: 'Shopee', category: 'Compras', icon: '🛍️', color: '#f97316', tags: 'compras, promo, cupom, loja', url: '', fav: false },
+      { id: '14', name: 'Câmera', category: 'Utilidades', icon: '📷', color: '#475569', tags: 'foto, video, selfie, imagem', url: '', fav: false },
+      { id: '15', name: 'Calculadora', category: 'Utilidades', icon: '🧮', color: '#64748b', tags: 'conta, matematica, numero', url: '', fav: false },
+      { id: '16', name: 'TikTok', category: 'Social', icon: '🎵', color: '#0f172a', tags: 'video, danca, social, reels', url: '', fav: false },
+      { id: '17', name: 'Gov.br', category: 'Utilidades', icon: '🇧🇷', color: '#1d4ed8', tags: 'governo, cpf, cnh, documento, digital', url: '', fav: false },
+      { id: '18', name: '99', category: 'Transporte', icon: '🚕', color: '#fbbf24', tags: 'corrida, carro, moto, viagem, transporte', url: '', fav: false },
+      // Jogos
+      { id: '19', name: 'Free Fire', category: 'Jogos', icon: '🔥', color: '#f97316', tags: 'jogo, game, tiro, battle royale, garena', url: '', fav: false },
+      { id: '20', name: 'Roblox', category: 'Jogos', icon: '🟥', color: '#ef4444', tags: 'jogo, game, online, diversao, blocos', url: '', fav: false },
+      { id: '21', name: 'Minecraft', category: 'Jogos', icon: '🟩', color: '#16a34a', tags: 'jogo, game, construcao, blocos, sobrevivencia', url: '', fav: false },
+      { id: '22', name: 'Clash Royale', category: 'Jogos', icon: '👑', color: '#2563eb', tags: 'jogo, game, cartas, estrategia, arena', url: '', fav: false },
+      { id: '23', name: 'Subway Surfers', category: 'Jogos', icon: '🛹', color: '#0ea5e9', tags: 'jogo, game, corrida, trem, casual', url: '', fav: false },
+      { id: '24', name: 'eFootball', category: 'Jogos', icon: '⚽', color: '#1e3a8a', tags: 'jogo, game, futebol, pes, esporte', url: '', fav: false },
+    ];
+
+    const STORAGE_KEY = 'appfacil_apps_v2'; // atualizado para carregar os jogos automaticamente
+    const RECENT_KEY = 'appfacil_recent_v1';
+    const PREF_KEY = 'appfacil_prefs_v1';
+
+    let apps = JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_APPS;
+    let recents = JSON.parse(localStorage.getItem(RECENT_KEY)) || [];
+    let prefs = JSON.parse(localStorage.getItem(PREF_KEY)) || { view: 'grid', dark: false };
+    let selectedCategory = 'Todos';
+
+    // Elementos DOM
+    const searchInput = document.getElementById('searchInput');
+    const clearSearch = document.getElementById('clearSearch');
+    const categoryChips = document.getElementById('categoryChips');
+    const appsContainer = document.getElementById('appsContainer');
+    const favSection = document.getElementById('favSection');
+    const favList = document.getElementById('favList');
+    const recentSection = document.getElementById('recentSection');
+    const recentList = document.getElementById('recentList');
+    const alphaIndex = document.getElementById('alphaIndex');
+    const emptyState = document.getElementById('emptyState');
+    const appCount = document.getElementById('appCount');
+    const letterToast = document.getElementById('letterToast');
+
+    function applyTheme() {
+      document.documentElement.classList.toggle('dark', prefs.dark);
+      document.getElementById('themeIcon').textContent = prefs.dark ? '☀️' : '🌙';
+      document.getElementById('viewIcon').textContent = prefs.view === 'grid' ? '☰' : '⊞';
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(apps));
+      localStorage.setItem(RECENT_KEY, JSON.stringify(recents));
+      localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+    }
+
+    function normalize(str) {
+      return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function openApp(app) {
+      recents = [app.id, ...recents.filter(id => id !== app.id)].slice(0, 6);
+      saveData();
+      render();
+      if (app.url) {
+        window.open(app.url, '_blank');
+      } else {
+        showToast(`Abrindo ${app.name}...`);
+      }
+    }
+
+    function showToast(msg) {
+      letterToast.className = 'fixed left-1/2 bottom-8 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-slate-900/90 dark:bg-white/90 text-white dark:text-slate-900 text-sm font-medium shadow-xl pointer-events-none';
+      letterToast.textContent = msg;
+      letterToast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => letterToast.classList.add('hidden'), 1800);
+    }
+
+    function toggleFav(id, e) {
+      e.stopPropagation();
+      const target = apps.find(a => a.id === id);
+      if (target) {
+        target.fav = !target.fav;
+        saveData();
+        render();
+      }
+    }
+
+    function renderCategories() {
+      const cats = ['Todos', ...new Set(apps.map(a => a.category))];
+      categoryChips.innerHTML = cats.map(cat => {
+        const active = cat === selectedCategory;
+        return `<button onclick="selectCategory('${cat}')" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition ${
+          active
+            ? 'bg-indigo-600 text-white shadow-sm'
+            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+        }">${cat}</button>`;
+      }).join('');
+    }
+
+    window.selectCategory = (cat) => {
+      selectedCategory = cat;
+      render();
+    };
+
+    function createAppCard(app, isGrid) {
+      if (isGrid) {
+        return `
+          <div id="app-${app.name[0].toUpperCase()}" onclick='openApp(${JSON.stringify(app).replace(/'/g, "&#39;")})' class="group relative flex flex-col items-center p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/70 shadow-sm active:scale-95 transition cursor-pointer">
+            <button onclick="toggleFav('${app.id}', event)" class="absolute top-1.5 left-1.5 text-[11px] opacity-70 hover:opacity-100">${app.fav ? '⭐' : '☆'}</button>
+            <button onclick="openEditModal('${app.id}', event)" class="absolute top-1.5 right-1.5 text-[10px] text-slate-400 hover:text-indigo-500">✎</button>
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner mb-1.5 mt-1" style="background-color: ${app.color}20; color: ${app.color}">
+              ${app.icon}
+            </div>
+            <span class="text-xs font-medium text-center leading-tight line-clamp-1">${app.name}</span>
+            <span class="text-[10px] text-slate-400">${app.category}</span>
+          </div>
+        `;
+      }
+      return `
+        <div id="app-${app.name[0].toUpperCase()}" onclick='openApp(${JSON.stringify(app).replace(/'/g, "&#39;")})' class="flex items-center gap-3 p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/70 shadow-sm active:scale-[0.98] transition cursor-pointer">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0" style="background-color: ${app.color}20; color: ${app.color}">
+            ${app.icon}
+          </div>
+          <div class="flex-1 min-w-0">
+            <h3 class="text-sm font-semibold truncate">${app.name}</h3>
+            <p class="text-[11px] text-slate-400 truncate">${app.category} ${app.tags ? '• ' + app.tags : ''}</p>
+          </div>
+          <button onclick="toggleFav('${app.id}', event)" class="p-1.5 text-sm">${app.fav ? '⭐' : '☆'}</button>
+          <button onclick="openEditModal('${app.id}', event)" class="p-1.5 text-xs text-slate-400 hover:text-indigo-500">✎</button>
+        </div>
+      `;
+    }
+
+    function render() {
+      applyTheme();
+      renderCategories();
+
+      const query = normalize(searchInput.value.trim());
+      clearSearch.classList.toggle('hidden', !query);
+
+      const filtered = apps
+        .filter(app => {
+          const matchCat = selectedCategory === 'Todos' || app.category === selectedCategory;
+          const matchQuery = !query ||
+            normalize(app.name).includes(query) ||
+            normalize(app.category).includes(query) ||
+            normalize(app.tags).includes(query);
+          return matchCat && matchQuery;
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+      appCount.textContent = `${filtered.length} de ${apps.length} aplicativos`;
+      const isGrid = prefs.view === 'grid';
+
+      const recentApps = recents.map(id => apps.find(a => a.id === id)).filter(Boolean);
+      if (!query && selectedCategory === 'Todos' && recentApps.length > 0) {
+        recentSection.classList.remove('hidden');
+        recentList.innerHTML = recentApps.map(app => `
+          <button onclick='openApp(${JSON.stringify(app).replace(/'/g, "&#39;")})' class="flex flex-col items-center shrink-0 w-16 active:scale-95 transition">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 mb-1" style="background-color: ${app.color}20">
+              ${app.icon}
+            </div>
+            <span class="text-[11px] truncate w-full text-center font-medium">${app.name}</span>
+          </button>
+        `).join('');
+      } else {
+        recentSection.classList.add('hidden');
+      }
+
+      const favApps = filtered.filter(a => a.fav);
+      if (!query && favApps.length > 0) {
+        favSection.classList.remove('hidden');
+        favList.className = isGrid ? 'grid grid-cols-3 gap-2.5' : 'space-y-2';
+        favList.innerHTML = favApps.map(a => createAppCard(a, isGrid)).join('');
+      } else {
+        favSection.classList.add('hidden');
+      }
+
+      appsContainer.className = isGrid ? 'grid grid-cols-3 gap-2.5' : 'space-y-2';
+      appsContainer.innerHTML = filtered.map(a => createAppCard(a, isGrid)).join('');
+      emptyState.classList.toggle('hidden', filtered.length > 0);
+
+      const letters = [...new Set(filtered.map(a => a.name[0].toUpperCase()))];
+      alphaIndex.innerHTML = letters.map(l => `
+        <button onclick="jumpToLetter('${l}')" class="w-5 h-5 flex items-center justify-center hover:text-indigo-600 transition">${l}</button>
+      `).join('');
+    }
+
+    window.jumpToLetter = (letter) => {
+      const el = document.getElementById(`app-${letter}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        letterToast.className = 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-16 h-16 rounded-2xl bg-indigo-600/90 text-white text-3xl font-bold flex items-center justify-center shadow-xl pointer-events-none';
+        letterToast.textContent = letter;
+        letterToast.classList.remove('hidden');
+        clearTimeout(window._toastTimer);
+        window._toastTimer = setTimeout(() => letterToast.classList.add('hidden'), 650);
+      }
+    };
+
+    const appModal = document.getElementById('appModal');
+    const appForm = document.getElementById('appForm');
+    const deleteBtn = document.getElementById('deleteBtn');
+
+    document.getElementById('addAppBtn').onclick = () => {
+      document.getElementById('modalTitle').textContent = 'Novo Aplicativo';
+      document.getElementById('editId').value = '';
+      appForm.reset();
+      document.getElementById('appIcon').value = '📱';
+      document.getElementById('appColor').value = '#6366f1';
+      deleteBtn.classList.add('hidden');
+      appModal.classList.remove('hidden');
+    };
+
+    window.openEditModal = (id, e) => {
+      e.stopPropagation();
+      const app = apps.find(a => a.id === id);
+      if (!app) return;
+      document.getElementById('modalTitle').textContent = 'Editar Aplicativo';
+      document.getElementById('editId').value = app.id;
+      document.getElementById('appIcon').value = app.icon;
+      document.getElementById('appName').value = app.name;
+      document.getElementById('appCategory').value = app.category;
+      document.getElementById('appColor').value = app.color || '#6366f1';
+      document.getElementById('appTags').value = app.tags || '';
+      document.getElementById('appUrl').value = app.url || '';
+      deleteBtn.classList.remove('hidden');
+      appModal.classList.remove('hidden');
+    };
+
+    document.getElementById('closeModal').onclick = () => appModal.classList.add('hidden');
+
+    appForm.onsubmit = (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('editId').value;
+      const data = {
+        id: editId || String(Date.now()),
+        name: document.getElementById('appName').value.trim(),
+        icon: document.getElementById('appIcon').value.trim() || '📱',
+        category: document.getElementById('appCategory').value,
+        color: document.getElementById('appColor').value,
+        tags: document.getElementById('appTags').value.trim(),
+        url: document.getElementById('appUrl').value.trim(),
+        fav: editId ? (apps.find(a => a.id === editId)?.fav || false) : false,
+      };
+
+      if (editId) {
+        apps = apps.map(a => a.id === editId ? data : a);
+      } else {
+        apps.push(data);
+      }
+      saveData();
+      appModal.classList.add('hidden');
+      render();
+    };
+
+    deleteBtn.onclick = () => {
+      const editId = document.getElementById('editId').value;
+      apps = apps.filter(a => a.id !== editId);
+      recents = recents.filter(id => id !== editId);
+      saveData();
+      appModal.classList.add('hidden');
+      render();
+    };
+
+    searchInput.addEventListener('input', render);
+    clearSearch.onclick = () => { searchInput.value = ''; render(); searchInput.focus(); };
+    document.getElementById('viewToggle').onclick = () => {
+      prefs.view = prefs.view === 'grid' ? 'list' : 'grid';
+      saveData();
+      render();
+    };
+    document.getElementById('themeToggle').onclick = () => {
+      prefs.dark = !prefs.dark;
+      saveData();
+      render();
+    };
+
+    render();
+  </script>
+</body>
+</html>
+
